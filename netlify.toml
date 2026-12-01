@@ -3,14 +3,6 @@
 [build]
   publish = "."
 
-# SPA-style redirect (safety: direct file hits fall back to index.html for clean URLs)
-[[redirects]]
-  from = "/*"
-  to = "/index.html"
-  status = 200
-  force = false
-  conditions = {Role = [""]}
-
 # Security headers
 [[headers]]
   for = "/*"
