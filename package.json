@@ -1,0 +1,10 @@
+{
+  "name": "iskcon17-book-distribution-tracker",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Book Distribution Tracker for ISKCON Centre-17, Gurgaon",
+  "scripts": {
+    "dev": "npx --yes serve . -l 3000",
+    "build": "echo 'Static site — no build step needed'"
+  }
+}
