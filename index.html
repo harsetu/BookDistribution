@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="hi">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
@@ -32,12 +32,12 @@
           <path d="M100 126c-6 14-4 30 0 44" stroke="#E8A04B" stroke-width="3" fill="none" stroke-linecap="round"/>
         </svg>
       </div>
-      <p class="hero-om">🙏 हरे कृष्ण 🙏</p>
-      <p class="hero-shloka">कर्मण्येवाधिकारस्ते मा फलेषु कदाचन ।</p>
-      <p class="hero-sub">— श्रीमद्भगवद्गीता 2.47</p>
+      <p class="hero-om">🙏 Hare Krishna 🙏</p>
+      <p class="hero-shloka">"You have a right to perform your prescribed duty, but you are not entitled to the fruits of action."</p>
+      <p class="hero-sub">— Bhagavad Gita 2.47</p>
       <div class="hero-gita">
         <span class="gita-book">📖</span>
-        <div><b>Bhagavad Gita As It Is</b><br><small>घर-घर तक गीता पहुँचाएँ — हर किताब एक आत्मा तक कृष्ण का संदेश।</small></div>
+        <div><b>Bhagavad Gita As It Is</b><br><small>Take the Gita to every home — every book carries Krishna's message to a soul.</small></div>
       </div>
     </aside>
     <div class="auth-card card">
@@ -47,33 +47,33 @@
 
       <div class="tab-switch" role="tablist">
         <button id="tabLogin" class="tab-btn active" type="button">Login</button>
-        <button id="tabRegister" class="tab-btn" type="button">Register / पंजीकरण</button>
+        <button id="tabRegister" class="tab-btn" type="button">Register</button>
       </div>
 
       <!-- Login form -->
       <form id="loginForm" class="form" novalidate>
         <label class="field">
           <span>Username</span>
-          <input id="loginUsername" type="text" autocomplete="username" autocapitalize="none" autocorrect="off" placeholder="Apna username likhein" required />
+          <input id="loginUsername" type="text" autocomplete="username" autocapitalize="none" autocorrect="off" placeholder="Enter your username" required />
         </label>
         <label class="field">
           <span>Password</span>
           <div class="pw-wrap">
-            <input id="loginPassword" type="password" autocomplete="current-password" required />
+            <input id="loginPassword" type="password" autocomplete="current-password" placeholder="Enter your password" required />
             <button type="button" class="pw-toggle" data-target="loginPassword" aria-label="Show password">👁</button>
           </div>
         </label>
-        <button type="submit" class="btn btn-primary btn-block" id="loginBtn">Login करें</button>
+        <button type="submit" class="btn btn-primary btn-block" id="loginBtn">Login</button>
       </form>
 
       <!-- Register form -->
       <form id="registerForm" class="form hidden" novalidate>
         <label class="field">
-          <span>Full Name / पूरा नाम *</span>
+          <span>Full Name *</span>
           <input id="regName" type="text" maxlength="60" required />
         </label>
         <label class="field">
-          <span>Mobile / मोबाइल *</span>
+          <span>Mobile *</span>
           <input id="regMobile" type="tel" maxlength="15" placeholder="+91 XXXXX XXXXX" required />
         </label>
         <label class="field">
@@ -89,15 +89,15 @@
         </label>
         <label class="field">
           <span>Pledge — Total Books Target</span>
-          <input id="regPledge" type="number" min="0" max="100000" placeholder="जैसे 108" />
+          <input id="regPledge" type="number" min="0" max="100000" placeholder="e.g. 108" />
         </label>
         <label class="field">
           <span>Photo (optional)</span>
           <input id="regPhoto" type="file" accept="image/*" class="file-input" />
           <img id="regPhotoPreview" class="photo-preview hidden" alt="preview" />
         </label>
-        <button type="submit" class="btn btn-primary btn-block" id="registerBtn">Register करें</button>
-        <p class="hint">Register karne par account "Pending" rahega — admin approve karega.</p>
+        <button type="submit" class="btn btn-primary btn-block" id="registerBtn">Register</button>
+        <p class="hint">After registering, your account stays "Pending" until an admin approves it.</p>
       </form>
 
       <div id="authToast" class="toast hidden"></div>
@@ -123,7 +123,7 @@
       <nav class="nav-tabs" id="navTabs">
         <button class="nav-tab active" data-view="dashboard" type="button"><span class="ico">🏠</span><span class="lbl">Dashboard</span></button>
         <button class="nav-tab" data-view="addEntry" type="button"><span class="ico">📝</span><span class="lbl">Entry</span></button>
-        <button class="nav-tab" data-view="addBuyer" type="button"><span class="ico">👤</span><span class="lbl">Buyer</span></button>
+        <button class="nav-tab" data-view="addBuyer" type="button"><span class="ico">🙋</span><span class="lbl">New Devotees</span></button>
         <button class="nav-tab" data-view="history" type="button"><span class="ico">📜</span><span class="lbl">History</span></button>
         <button class="nav-tab admin-only hidden" data-view="admin" type="button"><span class="ico">🛡️</span><span class="lbl">Admin</span></button>
       </nav>
@@ -133,7 +133,7 @@
       <!-- ===== DEVOTEE DASHBOARD ===== -->
       <section id="view-dashboard" class="view">
         <div class="view-head">
-          <h2>मेरा Dashboard</h2>
+          <div><p class="greet" id="greet">Hare Krishna 🙏</p><h2>My Dashboard</h2></div>
           <button id="shareMyScreen" class="btn btn-accent btn-sm" type="button">Share on WhatsApp</button>
         </div>
         <div class="card pledge-card" id="dashboardCapture">
@@ -145,11 +145,11 @@
           <p class="muted" id="pledgeDetail">—</p>
         </div>
         <div class="grid-4">
-          <div class="card stat-card"><div class="stat-num" id="stSold">0</div><div class="stat-label">Books Sold</div></div>
-          <div class="card stat-card"><div class="stat-num" id="stSponsored">0</div><div class="stat-label">Sponsored</div></div>
-          <div class="card stat-card highlight"><div class="stat-num" id="stTotal">0</div><div class="stat-label">Total Books</div></div>
-          <div class="card stat-card"><div class="stat-num" id="stAmount">₹0</div><div class="stat-label">Amount Collected</div></div>
-          <div class="card stat-card"><div class="stat-num" id="stToday">0</div><div class="stat-label">आज का Distribution</div></div>
+          <div class="card stat-card"><div class="stat-ico">📚</div><div class="stat-num" id="stSold">0</div><div class="stat-label">Distribution</div></div>
+          <div class="card stat-card"><div class="stat-ico">🎁</div><div class="stat-num" id="stSponsored">0</div><div class="stat-label">Sponsored</div></div>
+          <div class="card stat-card highlight"><div class="stat-ico">⭐</div><div class="stat-num" id="stTotal">0</div><div class="stat-label">Total Books</div></div>
+          <div class="card stat-card"><div class="stat-ico">💰</div><div class="stat-num" id="stAmount">₹0</div><div class="stat-label">Amount Collected</div></div>
+          <div class="card stat-card"><div class="stat-ico">📅</div><div class="stat-num" id="stToday">0</div><div class="stat-label">Today's Distribution</div></div>
         </div>
         <div class="card chart-card">
           <h3>Last 7 Days</h3>
@@ -159,12 +159,16 @@
 
       <!-- ===== ADD ENTRY ===== -->
       <section id="view-addEntry" class="view hidden">
-        <h2>Daily Entry जोड़ें</h2>
+        <div class="view-head"><div><h2>Add Daily Entry</h2><p class="muted">Record today's book distribution.</p></div></div>
         <form id="entryForm" class="card form" novalidate>
+          <label class="field admin-only hidden for-field"><span>Entry for devotee (admin)</span>
+            <select id="entryFor" class="devotee-picker"><option value="">Me</option></select>
+            <small class="muted">Entries added by an admin are verified automatically.</small>
+          </label>
           <div class="grid-2">
             <label class="field"><span>Date *</span><input id="entryDate" type="date" required /></label>
-            <label class="field"><span>Location / स्थान *</span><input id="entryLocation" type="text" maxlength="80" required /></label>
-            <label class="field"><span>Books Sold *</span><input id="entrySold" type="number" min="0" required /></label>
+            <label class="field"><span>Location *</span><input id="entryLocation" type="text" maxlength="80" required /></label>
+            <label class="field"><span>Distribution (books) *</span><input id="entrySold" type="number" min="0" required /></label>
             <label class="field"><span>Books Sponsored</span><input id="entrySponsored" type="number" min="0" /></label>
             <label class="field"><span>Amount Collected (₹)</span><input id="entryAmount" type="number" min="0" step="0.01" /></label>
             <label class="field"><span>Payment Mode</span>
@@ -186,26 +190,30 @@
       <!-- ===== ADD BUYER ===== -->
       <section id="view-addBuyer" class="view hidden">
         <div class="view-head buyer-head">
-          <h2>मेरे Buyers <span class="count-pill" id="myBuyerCount">0</span></h2>
-          <button id="toggleBuyerForm" class="btn btn-primary btn-sm" type="button">+ Add Buyer</button>
+          <h2>My New Devotees <span class="count-pill" id="myBuyerCount">0</span></h2>
+          <button id="toggleBuyerForm" class="btn btn-primary btn-sm" type="button">+ Add New Devotee</button>
         </div>
+        <p class="muted page-note">People who received books from you — keep their contact to follow up.</p>
         <form id="buyerForm" class="card form hidden" novalidate>
+          <label class="field admin-only hidden for-field"><span>Added by devotee (admin)</span>
+            <select id="buyerFor" class="devotee-picker"><option value="">Me</option></select>
+          </label>
           <div class="grid-2">
             <label class="field"><span>Link to Entry (optional)</span>
               <select id="buyerEntry"><option value="">— No specific entry —</option></select>
             </label>
-            <label class="field"><span>Buyer Name *</span><input id="buyerName" type="text" maxlength="60" required /></label>
+            <label class="field"><span>Name *</span><input id="buyerName" type="text" maxlength="60" required /></label>
             <label class="field"><span>Mobile</span><input id="buyerMobile" type="tel" maxlength="15" /></label>
             <label class="field"><span>Address / Location</span><input id="buyerAddress" type="text" maxlength="100" /></label>
             <label class="field"><span>Books Taken *</span><input id="buyerBooks" type="number" min="1" required /></label>
             <label class="field"><span>Amount (₹)</span><input id="buyerAmount" type="number" min="0" step="0.01" /></label>
           </div>
           <label class="field">
-            <span>Buyer Photo (camera se click ya upload)</span>
+            <span>Photo (take a photo or upload)</span>
             <input id="buyerPhoto" type="file" accept="image/*" capture="environment" class="file-input" />
             <img id="buyerPhotoPreview" class="photo-preview hidden" alt="preview" />
           </label>
-          <button type="submit" class="btn btn-primary" id="buyerSubmitBtn">Save Buyer</button>
+          <button type="submit" class="btn btn-primary" id="buyerSubmitBtn">Save New Devotee</button>
         </form>
 
         <div class="card list-tools">
@@ -220,19 +228,19 @@
         </div>
         <div class="sum-strip" id="myBuyerSum"></div>
         <div id="myBuyerList" class="buyer-list"></div>
-        <p class="empty hidden" id="myBuyerEmpty">अभी कोई buyer नहीं है।</p>
+        <p class="empty hidden" id="myBuyerEmpty">🙋 No new devotees yet. Tap "+ Add New Devotee" to add one.</p>
       </section>
 
       <!-- ===== MY HISTORY ===== -->
       <section id="view-history" class="view hidden">
         <div class="view-head">
-          <h2>मेरी History</h2>
+          <h2>My History</h2>
           <button id="shareHistory" class="btn btn-accent btn-sm" type="button">Share on WhatsApp</button>
         </div>
         <div class="table-wrap card" id="historyCapture">
           <table class="data-table">
             <thead><tr>
-              <th>Date</th><th>Location</th><th>Sold</th><th>Sponsored</th><th>Total</th><th>₹</th><th>Mode</th><th>Verified</th><th></th>
+              <th>Date</th><th>Location</th><th>Distribution</th><th>Sponsored</th><th>Total</th><th>₹</th><th>Mode</th><th>Verified</th><th></th>
             </tr></thead>
             <tbody id="historyBody"></tbody>
           </table>
@@ -245,7 +253,6 @@
         <div class="view-head">
           <h2>Admin Dashboard</h2>
           <div class="btn-row">
-            <button id="exportCSVBtn" class="btn btn-ghost btn-sm" type="button">Export CSV</button>
             <button id="shareAdmin" class="btn btn-accent btn-sm" type="button">Share on WhatsApp</button>
           </div>
         </div>
@@ -265,7 +272,7 @@
           </div>
           <div class="card chart-card"><h3>Pledge Completion %</h3><canvas id="pctChart" height="240"></canvas></div>
         </div>
-        <div class="card chart-card"><h3>Date-wise Trend</h3><canvas id="trendChart" height="220"></canvas></div>
+        <div class="card chart-card"><h3>Date-wise Trend</h3><div class="chart-box"><canvas id="trendChart"></canvas></div></div>
 
         <!-- Filters -->
         <div class="card filter-card">
@@ -290,7 +297,7 @@
         </div>
 
         <!-- Devotee list tools -->
-        <div class="view-head list-head"><h2>सभी Devotees <span class="count-pill" id="devCount">0</span></h2></div>
+        <div class="view-head list-head"><h2>All Devotees <span class="count-pill" id="devCount">0</span></h2><button id="addDevoteeBtn" class="btn btn-primary btn-sm" type="button">+ Add Devotee</button></div>
         <div class="chips" id="statusChips">
           <button type="button" class="chip active" data-status="">All <b id="cAll">0</b></button>
           <button type="button" class="chip" data-status="Approved">Approved <b id="cApproved">0</b></button>
@@ -307,6 +314,12 @@
             <option value="lastActive:-1">Recently active</option>
             <option value="joinedAt:-1">Newly joined</option>
           </select>
+          <button id="exportDevBtn" class="btn btn-ghost btn-sm export-btn" type="button">⬇ Export CSV</button>
+          <button id="shareDevBtn" class="btn btn-wa btn-sm export-btn" type="button">🟢 Share on WhatsApp</button>
+        </div>
+        <div class="legend-row">
+          <span><i class="pc pc-done"></i>Pledge complete</span><span><i class="pc pc-near"></i>75%+</span>
+          <span><i class="pc pc-mid"></i>40–75%</span><span><i class="pc pc-low"></i>Below 40%</span><span><i class="pc pc-none"></i>No pledge</span>
         </div>
         <div class="sum-strip" id="devSum"></div>
 
@@ -314,39 +327,42 @@
         <div class="table-wrap card" id="adminTableCapture">
           <table class="data-table sortable" id="devoteeTable">
             <thead><tr>
-              <th data-sort="name">Name</th><th data-sort="pledge">Pledge</th><th data-sort="sold">Sold</th>
+              <th data-sort="name">Name</th><th data-sort="pledge">Pledge</th><th data-sort="sold">Distribution</th>
               <th data-sort="sponsored">Sponsored</th><th data-sort="total">Total</th><th data-sort="amount">₹</th>
-              <th data-sort="pctComplete">% Complete</th><th data-sort="lastActive">Last Active</th><th data-sort="buyers">Buyers</th><th data-sort="status">Status</th>
+              <th data-sort="pctComplete">% Complete</th><th data-sort="lastActive">Last Active</th><th data-sort="buyers">New Devotees</th><th data-sort="status">Status</th>
             </tr></thead>
             <tbody id="devoteeBody"></tbody>
           </table>
-          <p class="empty hidden" id="devoteeEmpty">Koi devotee nahi mila.</p>
+          <p class="empty hidden" id="devoteeEmpty">No devotees found.</p>
         </div>
 
         <!-- All buyers -->
-        <div class="view-head list-head"><h2>सभी Buyers <span class="count-pill" id="adBuyerCount">0</span></h2></div>
+        <div class="view-head list-head"><h2>All New Devotees <span class="count-pill" id="adBuyerCount">0</span></h2></div>
         <div class="card list-tools">
-          <input id="adBuyerSearch" type="search" placeholder="Search buyer / devotee / mobile" />
+          <input id="adBuyerSearch" type="search" placeholder="Search name / devotee / mobile" />
           <select id="adBuyerSort">
             <option value="new">Newest first</option>
             <option value="books">Most books</option>
             <option value="amount">Highest amount</option>
-            <option value="name">Buyer A–Z</option>
-            <option value="devotee">Devotee A–Z</option>
+            <option value="name">Name A–Z</option>
+            <option value="devotee">Added by A–Z</option>
           </select>
+          <button id="exportBuyerBtn" class="btn btn-ghost btn-sm export-btn" type="button">⬇ Export CSV</button>
+          <button id="shareBuyerBtn" class="btn btn-wa btn-sm export-btn" type="button">🟢 Share on WhatsApp</button>
         </div>
         <div class="sum-strip" id="adBuyerSum"></div>
         <div class="table-wrap card">
           <table class="data-table">
-            <thead><tr><th>Buyer</th><th>Mobile</th><th>Address</th><th>Books</th><th>₹</th><th>Devotee</th><th>Date</th><th>Photo</th></tr></thead>
+            <thead><tr><th>Name</th><th>Mobile</th><th>Address</th><th>Books</th><th>₹</th><th>Added by</th><th>Date</th><th>Photo</th></tr></thead>
             <tbody id="adBuyerBody"></tbody>
           </table>
-          <p class="empty hidden" id="adBuyerEmpty">अभी कोई buyer नहीं है।</p>
+          <p class="empty hidden" id="adBuyerEmpty">No new devotees yet.</p>
         </div>
 
         <!-- All entries with verification -->
         <div class="table-wrap card">
-          <h3>सभी Entries — Verification</h3>
+          <h3>Verification Required (Admin) <span class="count-pill" id="pendingCount">0</span></h3>
+          <p class="muted" style="padding:0 8px 10px">Pending entries are shown first, newest date on top.</p>
           <table class="data-table">
             <thead><tr>
               <th>Date</th><th>Devotee</th><th>Location</th><th>Total</th><th>₹</th><th>Mode</th><th>Screenshot</th><th>Verify</th>

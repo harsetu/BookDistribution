@@ -78,6 +78,8 @@ function handleAction(action, body) {
     case 'adminDevotees': return requireRole(body, ['admin', 'super_admin'], function (u) { return adminDevotees(u); });
     case 'adminAllEntries': return requireRole(body, ['admin', 'super_admin'], function (u) { return adminAllEntries(u); });
     case 'getImage': return requireAuth(body, function (u) { return getImage(body); });
+    case 'adminCreateDevotee': return requireRole(body, ['admin', 'super_admin'], function (u) { return adminCreateDevotee(u, body); });
+    case 'adminUpdateUser': return requireRole(body, ['admin', 'super_admin'], function (u) { return adminUpdateUser(u, body); });
     case 'adminAllBuyers': return requireRole(body, ['admin', 'super_admin'], function (u) { return adminAllBuyers(u); });
     case 'adminUserDetail': return requireRole(body, ['admin', 'super_admin'], function (u) { return adminUserDetail(u, body); });
     case 'setVerification': return requireRole(body, ['admin', 'super_admin'], function (u) { return setVerification(u, body); });
@@ -315,8 +317,23 @@ function requireRole(body, roles, fn) {
 
 // ---------- Devotee actions ----------
 
+function isAdminRole(u) { return u[6] === 'admin' || u[6] === 'super_admin'; }
+
+/** Admin kisi aur devotee ke liye data daal sakta hai (body.forUserId). Returns user row or null. */
+function resolveTarget(u, body) {
+  var forId = sanitize(body.forUserId || '');
+  if (!forId || forId === String(u[0]) || !isAdminRole(u)) return u;
+  var users = getSheet('Users');
+  var row = findRowByValue(users, 1, forId);
+  if (row === -1) return null;
+  return users.getRange(row, 1, 1, SHEETS.Users.length).getValues()[0];
+}
+
 function addEntry(u, body) {
-  if (u[8] !== 'Approved') return { ok: false, error: 'Your account has not been approved yet.' };
+  var admin = isAdminRole(u);
+  var t = resolveTarget(u, body);
+  if (!t) return { ok: false, error: 'Devotee not found.' };
+  if (!admin && u[8] !== 'Approved') return { ok: false, error: 'Your account has not been approved yet.' };
   var sold = parseInt(body.booksSold, 10) || 0;
   var sponsored = parseInt(body.booksSponsored, 10) || 0;
   var amount = parseFloat(body.amount) || 0;
@@ -324,29 +341,32 @@ function addEntry(u, body) {
   if (sold + sponsored === 0) return { ok: false, error: 'Please count at least one book.' };
   var dist = getSheet('Distribution');
   var date = sanitize(body.date) || todayStr();
+  // Admin ki daali entry auto-verified hoti hai
   dist.appendRow([
-    nextId('D', dist, 1), u[0], date, sanitizeHtml(body.location || ''), sold, sponsored, sold + sponsored,
-    amount, sanitize(body.paymentMode || 'Cash'), saveBase64Image(body.screenshotData, 'payment_' + u[0] + '_' + Date.now()),
-    sanitizeHtml(body.notes || ''), 'Pending', '', nowStr()
+    nextId('D', dist, 1), t[0], date, sanitizeHtml(body.location || ''), sold, sponsored, sold + sponsored,
+    amount, sanitize(body.paymentMode || 'Cash'), saveBase64Image(body.screenshotData, 'payment_' + t[0] + '_' + Date.now()),
+    sanitizeHtml(body.notes || ''), admin ? 'Yes' : 'Pending', admin ? u[1] : '', nowStr()
   ]);
-  return { ok: true, data: { message: 'Entry added successfully.' } };
+  return { ok: true, data: { message: admin && t[0] !== u[0] ? 'Entry added for ' + t[1] + ' (verified).' : 'Entry added successfully.' } };
 }
 
 function addBuyer(u, body) {
+  var t = resolveTarget(u, body);
+  if (!t) return { ok: false, error: 'Devotee not found.' };
   var dist = getSheet('Distribution');
   var entryId = sanitize(body.distributionEntryId || '');
   var entryRow = -1;
   if (entryId) entryRow = findRowByValue(dist, 1, entryId);
-  if (entryRow !== -1 && dist.getRange(entryRow, 2).getValue() !== u[0]) {
-    return { ok: false, error: 'This entry does not belong to you.' };
+  if (entryRow !== -1 && String(dist.getRange(entryRow, 2).getValue()) !== String(t[0])) {
+    return { ok: false, error: 'This entry does not belong to the selected devotee.' };
   }
   var buyers = getSheet('Buyers');
   buyers.appendRow([
-    nextId('B', buyers, 1), u[0], entryId || '', sanitizeHtml(body.buyerName || ''), sanitize(body.mobile || ''),
+    nextId('B', buyers, 1), t[0], entryId || '', sanitizeHtml(body.buyerName || ''), sanitize(body.mobile || ''),
     sanitizeHtml(body.addressLocation || ''), parseInt(body.booksTaken, 10) || 0, parseFloat(body.amount) || 0,
     saveBase64Image(body.photoData, 'buyer_' + Date.now()), nowStr()
   ]);
-  return { ok: true, data: { message: 'Buyer added successfully.' } };
+  return { ok: true, data: { message: 'New devotee added successfully.' } };
 }
 
 function entriesAsObjects(sheet, filterUserId) {
@@ -569,6 +589,49 @@ function setVerification(u, body) {
   return { ok: true, data: { message: 'Verification updated to: ' + v } };
 }
 
+/** Admin seedha devotee account bana sakta hai — status turant Approved */
+function adminCreateDevotee(u, body) {
+  var name = sanitizeHtml(body.name || '').trim();
+  var mobile = sanitize(body.mobile || '').trim();
+  var username = sanitize(body.username || '').trim().toLowerCase();
+  var password = String(body.password || '');
+  var pledge = parseInt(body.pledge, 10) || 0;
+  if (!name || !username || password.length < 6) {
+    return { ok: false, error: 'Name, username, and a password with at least 6 characters are required.' };
+  }
+  if (mobile && !/^[0-9+\-\s]{7,15}$/.test(mobile)) return { ok: false, error: 'Please enter a valid mobile number.' };
+  var users = getSheet('Users');
+  if (findRowByValue(users, 4, username) !== -1) return { ok: false, error: 'This username is already taken.' };
+  // Sirf super admin naye admin / super admin bana sakta hai
+  var role = 'devotee';
+  if (u[6] === 'super_admin' && ['devotee', 'admin', 'super_admin'].indexOf(body.role) !== -1) role = body.role;
+  var salt = Utilities.getUuid();
+  var id = nextId('U', users, 1);
+  users.appendRow([id, name, mobile, username, hashPassword(password, salt), salt, role, pledge, 'Approved', nowStr()]);
+  return { ok: true, data: { message: name + ' added and approved.', userId: id } };
+}
+
+/** Naam / mobile / pledge / role badlo. Role sirf super admin badal sakta hai. */
+function adminUpdateUser(u, body) {
+  var users = getSheet('Users');
+  var row = findRowByValue(users, 1, body.userId || '');
+  if (row === -1) return { ok: false, error: 'Devotee not found.' };
+  var vals = users.getRange(row, 1, 1, SHEETS.Users.length).getValues()[0];
+  if (vals[6] === 'super_admin' && u[6] !== 'super_admin') return { ok: false, error: 'Only a super admin can edit a super admin.' };
+  var name = sanitizeHtml(body.name || '').trim();
+  if (!name) return { ok: false, error: 'Name is required.' };
+  var mobile = sanitize(body.mobile || '').trim();
+  if (mobile && !/^[0-9+\-\s]{7,15}$/.test(mobile)) return { ok: false, error: 'Please enter a valid mobile number.' };
+  users.getRange(row, 2).setValue(name);
+  users.getRange(row, 3).setValue(mobile);
+  users.getRange(row, 8).setValue(parseInt(body.pledge, 10) || 0);
+  if (body.role && u[6] === 'super_admin' && ['devotee', 'admin', 'super_admin'].indexOf(body.role) !== -1) {
+    if (String(vals[0]) === String(u[0]) && body.role !== 'super_admin') return { ok: false, error: 'You cannot remove your own super admin role.' };
+    users.getRange(row, 7).setValue(body.role);
+  }
+  return { ok: true, data: { message: 'Details updated.' } };
+}
+
 function setUserStatus(u, body) {
   if (['Approved', 'Pending', 'Rejected'].indexOf(body.status) === -1) return { ok: false, error: 'Invalid status.' };
   var users = getSheet('Users');
@@ -591,7 +654,7 @@ function resetPassword(u, body) {
 
 function exportCSV(u, body) {
   var entries = entriesAsObjects(getSheet('Distribution'), null);
-  var head = ['EntryID', 'UserID', 'Date', 'Location', 'BooksSold', 'BooksSponsored', 'TotalBooks', 'Amount', 'PaymentMode', 'AdminVerified'];
+  var head = ['EntryID', 'UserID', 'Date', 'Location', 'BooksDistributed', 'BooksSponsored', 'TotalBooks', 'Amount', 'PaymentMode', 'AdminVerified'];
   var lines = [head.join(',')];
   entries.forEach(function (e) {
     lines.push([e.entryId, e.userId, e.date, '"' + String(e.location).replace(/"/g, '""') + '"', e.booksSold, e.booksSponsored, e.totalBooks, e.amount, e.paymentMode, e.adminVerified].join(','));

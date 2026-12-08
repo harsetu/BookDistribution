@@ -154,9 +154,10 @@ function showAuth(msg, type) {
 function showApp() {
   hide($('authScreen'));
   show($('appScreen'));
-  $('userBadge').textContent = state.user.name + (state.user.role !== 'devotee' ? ' (Admin)' : '');
+  $('userBadge').textContent = state.user.name + (state.user.role !== 'devotee' ? ' · ' + roleLabel(state.user.role) : '');
   var isAdmin = state.user.role === 'admin' || state.user.role === 'super_admin';
   qsa('.admin-only').forEach(function (el) { el.classList.toggle('hidden', !isAdmin); });
+  if ($('greet')) $('greet').textContent = 'Hare Krishna, ' + state.user.name + ' 🙏';
   switchView('dashboard');
   refreshDevotee();
   if (isAdmin) loadAdmin();
@@ -196,6 +197,8 @@ document.addEventListener('DOMContentLoaded', function () {
 
   $('entryForm').addEventListener('submit', onAddEntry);
   $('buyerForm').addEventListener('submit', onAddBuyer);
+  $('buyerFor').addEventListener('change', fillBuyerEntries);
+  $('addDevoteeBtn').addEventListener('click', openAddDevotee);
   $('toggleBuyerForm').addEventListener('click', function () { toggleBuyerForm(); });
   $('entryDate').valueAsDate = new Date();
 
@@ -203,10 +206,13 @@ document.addEventListener('DOMContentLoaded', function () {
   $('detailModal').addEventListener('click', function (e) { if (e.target === this) hide(this); });
   $('lightbox').addEventListener('click', function () { hide(this); });
 
-  $('shareMyScreen').addEventListener('click', function () { shareScreenshot($('dashboardCapture'), 'Mera distribution score'); });
-  $('shareHistory').addEventListener('click', function () { shareScreenshot($('historyCapture'), 'Meri distribution history'); });
+  $('shareMyScreen').addEventListener('click', function () { shareScreenshot($('dashboardCapture'), 'My distribution score'); });
+  $('shareHistory').addEventListener('click', function () { shareScreenshot($('historyCapture'), 'My distribution history'); });
   $('shareAdmin').addEventListener('click', function () { shareScreenshot($('adminCapture'), 'ISKCON Centre-17 admin summary'); });
-  $('exportCSVBtn').addEventListener('click', onExportCSV);
+  $('exportDevBtn').addEventListener('click', exportDevoteesCSV);
+  $('exportBuyerBtn').addEventListener('click', exportBuyersCSV);
+  $('shareDevBtn').addEventListener('click', shareDevoteesSheet);
+  $('shareBuyerBtn').addEventListener('click', shareBuyersSheet);
 
   // Admin filters + sorting
   ['fName', 'fFrom', 'fTo', 'fLocation', 'fMode', 'fVerified', 'fMinBooks', 'fMaxBooks', 'fMinAmt', 'fMaxAmt'].forEach(function (id) {
@@ -238,7 +244,8 @@ document.addEventListener('DOMContentLoaded', function () {
   // Restore session
   if (API && API.indexOf('APPS_SCRIPT') === -1 && loadSession()) {
     authed('me').then(function (res) {
-      if (res && res.ok) showApp();
+      // Sheet se taaza naam/role lo (login ke waqt ka purana naam na dikhe)
+      if (res && res.ok) { saveSession(getToken(), res.data); showApp(); }
       else showAuth();
     });
   } else {
@@ -346,15 +353,18 @@ function onAddEntry(e) {
     amount: parseFloat($('entryAmount').value) || 0,
     paymentMode: $('entryMode').value,
     notes: $('entryNotes').value.trim(),
-    screenshotData: $('entryShotPreview').dataset.uri || ''
+    screenshotData: $('entryShotPreview').dataset.uri || '',
+    forUserId: $('entryFor').value
   }).then(function (res) {
     if (res && res.ok) {
+      var forOther = !!$('entryFor').value;
       toast(res.data.message);
       $('entryForm').reset();
       $('entryDate').valueAsDate = new Date();
       hide($('entryShotPreview'));
       delete $('entryShotPreview').dataset.uri;
-      switchView('history'); refreshDevotee();
+      if (isAdminUser()) loadAdmin();
+      if (forOther) switchView('admin'); else { switchView('history'); refreshDevotee(); }
     } else toast((res && res.error) || 'The entry could not be saved.', 'error');
   }).finally(function () { busyBtn($('entrySubmitBtn'), false); });
 }
@@ -363,7 +373,7 @@ function toggleBuyerForm(open) {
   var f = $('buyerForm');
   var willOpen = (typeof open === 'boolean') ? open : f.classList.contains('hidden');
   f.classList.toggle('hidden', !willOpen);
-  $('toggleBuyerForm').textContent = willOpen ? '✕ Close' : '+ Add Buyer';
+  $('toggleBuyerForm').textContent = willOpen ? '✕ Close' : '+ Add New Devotee';
   $('toggleBuyerForm').classList.toggle('btn-ghost', willOpen);
   $('toggleBuyerForm').classList.toggle('btn-primary', !willOpen);
   if (willOpen) f.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -372,14 +382,15 @@ function toggleBuyerForm(open) {
 function onAddBuyer(e) {
   e.preventDefault();
   var name = $('buyerName').value.trim(), books = parseInt($('buyerBooks').value, 10) || 0;
-  if (!name || books < 1) return toast('Please enter the buyer name and number of books.', 'error');
+  if (!name || books < 1) return toast('Please enter the name and number of books.', 'error');
   busyBtn($('buyerSubmitBtn'), true, 'Saving...');
   authed('addBuyer', {
     distributionEntryId: $('buyerEntry').value,
     buyerName: name, mobile: $('buyerMobile').value.trim(),
     addressLocation: $('buyerAddress').value.trim(),
     booksTaken: books, amount: parseFloat($('buyerAmount').value) || 0,
-    photoData: $('buyerPhotoPreview').dataset.uri || ''
+    photoData: $('buyerPhotoPreview').dataset.uri || '',
+    forUserId: $('buyerFor').value
   }).then(function (res) {
     if (res && res.ok) {
       toast(res.data.message);
@@ -388,14 +399,63 @@ function onAddBuyer(e) {
       delete $('buyerPhotoPreview').dataset.uri;
       toggleBuyerForm(false);
       refreshDevotee();
-    } else toast((res && res.error) || 'The buyer could not be saved.', 'error');
+      if (isAdminUser()) loadAdmin();
+    } else toast((res && res.error) || 'The new devotee could not be saved.', 'error');
   }).finally(function () { busyBtn($('buyerSubmitBtn'), false); });
+}
+
+function isSuperAdmin() { return state.user && state.user.role === 'super_admin'; }
+function roleLabel(r) { return r === 'super_admin' ? 'Super Admin' : (r === 'admin' ? 'Admin' : 'Devotee'); }
+function isAdminUser() { return state.user && (state.user.role === 'admin' || state.user.role === 'super_admin'); }
+
+// Admin ke forms mein devotee chunne ka dropdown
+function fillDevoteePickers() {
+  var me = state.user ? state.user.userId : '';
+  var meName = state.user ? state.user.name + ' (me)' : 'Me';
+  var opts = '<option value="">' + esc(meName) + '</option>' + state.adminDevotees
+    .filter(function (d) { return d.userId !== me && d.status !== 'Rejected'; })
+    .slice().sort(function (a, b) { return String(a.name).localeCompare(String(b.name)); })
+    .map(function (d) {
+      var tag = d.role === 'super_admin' ? ' · Super Admin' : (d.role === 'admin' ? ' · Admin' : '');
+      return '<option value="' + esc(d.userId) + '">' + esc(d.name) + tag + (d.status !== 'Approved' ? ' (' + esc(d.status) + ')' : '') + '</option>';
+    }).join('');
+  qsa('.devotee-picker').forEach(function (sel) { var v = sel.value; sel.innerHTML = opts; sel.value = v; });
+}
+
+function openAddDevotee() {
+  $('detailTitle').textContent = 'Add Devotee';
+  $('detailBody').innerHTML =
+    '<form id="newDevForm" class="form" novalidate>' +
+    '<p class="muted" style="margin-bottom:12px">The account is approved immediately — no approval needed.</p>' +
+    '<div class="grid-2">' +
+    '<label class="field"><span>Full Name *</span><input id="ndName" maxlength="60" /></label>' +
+    '<label class="field"><span>Mobile</span><input id="ndMobile" type="tel" maxlength="15" /></label>' +
+    '<label class="field"><span>Username *</span><input id="ndUser" maxlength="30" autocapitalize="none" autocomplete="off" /></label>' +
+    '<label class="field"><span>Password (6+ chars) *</span><input id="ndPass" type="text" autocomplete="off" /></label>' +
+    '<label class="field"><span>Pledge (books)</span><input id="ndPledge" type="number" min="0" placeholder="e.g. 108" /></label>' +
+    (isSuperAdmin() ? '<label class="field"><span>Role</span><select id="ndRole"><option value="devotee">Devotee</option><option value="admin">Admin</option><option value="super_admin">Super Admin</option></select></label>' : '') +
+    '</div><button class="btn btn-primary btn-block" id="ndSave" type="submit">Create &amp; Approve</button></form>';
+  show($('detailModal'));
+  $('newDevForm').onsubmit = function (e) {
+    e.preventDefault();
+    busyBtn($('ndSave'), true, 'Saving...');
+    authed('adminCreateDevotee', {
+      name: $('ndName').value.trim(), mobile: $('ndMobile').value.trim(),
+      username: $('ndUser').value.trim(), password: $('ndPass').value, pledge: $('ndPledge').value,
+      role: $('ndRole') ? $('ndRole').value : 'devotee'
+    }).then(function (r) {
+      toast(r.ok ? r.data.message : r.error, r.ok ? 'success' : 'error');
+      if (r.ok) { hide($('detailModal')); loadAdmin(); }
+    }).finally(function () { if ($('ndSave')) busyBtn($('ndSave'), false); });
+  };
 }
 
 function fillBuyerEntries() {
   var sel = $('buyerEntry');
   var current = sel.value;
-  sel.innerHTML = '<option value="">— No specific entry —</option>' + state.myEntries.map(function (e2) {
+  var forId = $('buyerFor') ? $('buyerFor').value : '';
+  var list = forId ? state.adminEntries.filter(function (e2) { return String(e2.userId) === String(forId); }) : state.myEntries;
+  sel.innerHTML = '<option value="">— No specific entry —</option>' + list.map(function (e2) {
     return '<option value="' + esc(e2.entryId) + '">' + esc(e2.date) + ' — ' + esc(e2.location) + ' (' + e2.totalBooks + ' books)</option>';
   }).join('');
   sel.value = current;
@@ -484,7 +544,7 @@ function loadAdmin() {
   Promise.all([authed('adminOverview'), authed('adminDevotees'), authed('adminAllEntries'), authed('adminAllBuyers')]).then(function (rs) {
     if (rs[3] && rs[3].ok) { state.adminBuyers = rs[3].data || []; renderAdminBuyers(); }
     if (rs[0].ok) renderAdminOverview(rs[0].data);
-    if (rs[1].ok) { state.adminDevotees = rs[1].data || []; renderAdminTable(); }
+    if (rs[1].ok) { state.adminDevotees = rs[1].data || []; renderAdminTable(); fillDevoteePickers(); }
     if (rs[2].ok) { state.adminEntries = rs[2].data || []; renderAllEntries(); }
   }).finally(function () { spinner(false); });
 }
@@ -528,9 +588,9 @@ function renderAdminOverview(d) {
     type: 'line',
     data: {
       labels: d.trend.map(function (t) { return t.date; }),
-      datasets: [{ label: 'Books per day', data: d.trend.map(function (t) { return t.books; }), borderColor: '#14213D', backgroundColor: 'rgba(74,127,168,0.2)', fill: true, tension: 0.3 }]
+      datasets: [{ label: 'Books per day', data: d.trend.map(function (t) { return t.books; }), borderColor: '#14213D', backgroundColor: 'rgba(74,127,168,0.2)', fill: true, cubicInterpolationMode: 'monotone', pointRadius: 4 }]
     },
-    options: { scales: { y: { beginAtZero: true, ticks: { precision: 0 } } } }
+    options: { maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, ticks: { precision: 0 } } } }
   });
 }
 
@@ -594,7 +654,7 @@ function renderMyBuyers() {
     return s === 'old' ? -c : c;
   });
   $('myBuyerCount').textContent = all.length;
-  sumStrip($('myBuyerSum'), [['Buyers', rows.length], ['Books', sumBy(rows, 'booksTaken')], ['Amount', fmtRs(sumBy(rows, 'amount'))]]);
+  sumStrip($('myBuyerSum'), [['New Devotees', rows.length], ['Books', sumBy(rows, 'booksTaken')], ['Amount', fmtRs(sumBy(rows, 'amount'))]]);
   $('myBuyerList').innerHTML = rows.map(function (b) {
     return '<div class="card buyer-card">' +
       (b.photoUrl ? '<img class="entry-shot buyer-pic" src="' + esc(b.photoUrl) + '" data-full="' + esc(b.photoUrl) + '" alt="buyer" />' : '<div class="buyer-pic ph">👤</div>') +
@@ -621,7 +681,8 @@ function renderAdminBuyers() {
     return String(b.createdAt).localeCompare(String(a.createdAt));
   });
   $('adBuyerCount').textContent = all.length;
-  sumStrip($('adBuyerSum'), [['Buyers', rows.length], ['Books', sumBy(rows, 'booksTaken')], ['Amount', fmtRs(sumBy(rows, 'amount'))]]);
+  sumStrip($('adBuyerSum'), [['New Devotees', rows.length], ['Books', sumBy(rows, 'booksTaken')], ['Amount', fmtRs(sumBy(rows, 'amount'))]]);
+  state.viewBuyers = rows;
   $('adBuyerBody').innerHTML = rows.map(function (b) {
     return '<tr><td><strong>' + esc(b.buyerName) + '</strong></td><td>' + esc(b.mobile || '—') + '</td><td>' + esc(b.addressLocation || '—') + '</td>' +
       '<td>' + b.booksTaken + '</td><td>' + fmtRs(b.amount) + '</td><td>' + esc(b.devoteeName) + '</td><td>' + esc(String(b.createdAt).slice(0, 10)) + '</td>' +
@@ -629,6 +690,101 @@ function renderAdminBuyers() {
   }).join('');
   $('adBuyerBody').onclick = function (ev) { if (ev.target.classList.contains('entry-shot')) openLightbox(ev.target.dataset.full); };
   $('adBuyerEmpty').classList.toggle('hidden', rows.length > 0);
+}
+
+// Pledge ke kitne paas hai uske hisaab se rang
+function pledgeClass(d) {
+  if (!d.pledge) return 'pc-none';
+  var p = d.total / d.pledge * 100;
+  return p >= 100 ? 'pc-done' : p >= 75 ? 'pc-near' : p >= 40 ? 'pc-mid' : 'pc-low';
+}
+
+function downloadCSV(name, head, rows) {
+  var cell = function (v) {
+    var s = String(v == null ? '' : v);
+    if (/^[=+\-@]/.test(s)) s = "'" + s; // spreadsheet formula guard
+    return '"' + s.replace(/"/g, '""') + '"';
+  };
+  var csv = [head].concat(rows).map(function (r) { return r.map(cell).join(','); }).join('\r\n');
+  var blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' });
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name + '-' + new Date().toISOString().slice(0, 10) + '.csv';
+  a.click();
+  setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+  toast('CSV downloaded (' + rows.length + ' rows).');
+}
+
+// Jo list screen par dikh rahi hai (filter + sort ke saath) wahi export hoti hai
+function exportDevoteesCSV() {
+  var rows = state.viewDevotees || [];
+  if (!rows.length) return toast('Nothing to export.', 'error');
+  downloadCSV('devotees', ['Name', 'Role', 'Mobile', 'Username', 'Pledge', 'Distribution', 'Sponsored', 'Total Books', 'Amount', '% Complete', 'Last Active', 'New Devotees', 'Status'],
+    rows.map(function (d) {
+      return [d.name, roleLabel(d.role), d.mobile, d.username, d.pledge, d.sold, d.sponsored, d.total, d.amount, d.pctComplete + '%', d.lastActive || '', d.buyers || 0, d.status];
+    }));
+}
+function exportBuyersCSV() {
+  var rows = state.viewBuyers || [];
+  if (!rows.length) return toast('Nothing to export.', 'error');
+  downloadCSV('new-devotees', ['Name', 'Mobile', 'Address', 'Books', 'Amount', 'Added by', 'Date'],
+    rows.map(function (b) { return [b.buyerName, b.mobile, b.addressLocation, b.booksTaken, b.amount, b.devoteeName, String(b.createdAt).slice(0, 10)]; }));
+}
+
+// Excel jaisi rangeen sheet banakar uska screenshot WhatsApp par share karo
+function shareSheet(title, subtitle, head, rowsHtml, totals) {
+  var box = document.createElement('div');
+  box.className = 'share-sheet';
+  box.innerHTML =
+    '<div class="ss-head"><img src="logo.png" alt="" /><div><b>ISKCON Centre-17 · ' + esc(title) + '</b>' +
+    '<span>' + esc(subtitle) + ' · ' + new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) + '</span></div></div>' +
+    '<table><thead><tr><th>#</th>' + head.map(function (x) { return '<th>' + esc(x) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+    rowsHtml.map(function (r, i) { return '<tr><td>' + (i + 1) + '</td>' + r + '</tr>'; }).join('') +
+    '</tbody>' + (totals ? '<tfoot><tr><td></td>' + totals.map(function (x) { return '<td>' + x + '</td>'; }).join('') + '</tr></tfoot>' : '') + '</table>';
+  document.body.appendChild(box);
+  var p = shareScreenshot(box, title);
+  var done = function () { box.remove(); };
+  if (p && p.then) p.then(done, done); else setTimeout(done, 3000);
+}
+
+function activeFilterText() {
+  var parts = [];
+  if (state.statusFilter) parts.push(state.statusFilter);
+  if ($('fName').value.trim()) parts.push('Name: ' + $('fName').value.trim());
+  if ($('fFrom').value || $('fTo').value) parts.push(($('fFrom').value || '…') + ' → ' + ($('fTo').value || '…'));
+  if ($('fLocation').value.trim()) parts.push('Location: ' + $('fLocation').value.trim());
+  if ($('fMode').value) parts.push($('fMode').value);
+  if ($('fVerified').value) parts.push('Verified: ' + $('fVerified').value);
+  return parts.length ? 'Filter: ' + parts.join(', ') : 'All devotees';
+}
+
+function shareDevoteesSheet() {
+  var rows = state.viewDevotees || [];
+  if (!rows.length) return toast('Nothing to share.', 'error');
+  var stCls = function (s) { return s === 'Approved' ? 'yes' : s === 'Rejected' ? 'no' : 'pending'; };
+  shareSheet('Devotees Report', activeFilterText(),
+    ['Name', 'Pledge', 'Distribution', 'Sponsored', 'Total', 'Amount', '% Done', 'New Devotees', 'Status'],
+    rows.map(function (d) {
+      return '<td class="ss-name">' + esc(d.name) + (d.role && d.role !== 'devotee' ? ' <small>(' + roleLabel(d.role) + ')</small>' : '') + '</td>' +
+        '<td>' + d.pledge + '</td><td>' + d.sold + '</td><td>' + d.sponsored + '</td>' +
+        '<td><span class="total-pill ' + pledgeClass(d) + '">' + d.total + '</span></td>' +
+        '<td>' + fmtRs(d.amount) + '</td><td class="' + pledgeClass(d) + '">' + (d.pledge ? d.pctComplete + '%' : '—') + '</td>' +
+        '<td>' + (d.buyers || 0) + '</td><td><span class="badge ' + stCls(d.status) + '">' + esc(d.status) + '</span></td>';
+    }),
+    ['<b>Total</b>', sumBy(rows, 'pledge'), sumBy(rows, 'sold'), sumBy(rows, 'sponsored'), '<b>' + sumBy(rows, 'total') + '</b>', fmtRs(sumBy(rows, 'amount')), '', sumBy(rows, 'buyers'), '']);
+}
+
+function shareBuyersSheet() {
+  var rows = state.viewBuyers || [];
+  if (!rows.length) return toast('Nothing to share.', 'error');
+  var q = $('adBuyerSearch').value.trim();
+  shareSheet('New Devotees', q ? 'Search: ' + q : 'All new devotees',
+    ['Name', 'Mobile', 'Address', 'Books', 'Amount', 'Added by', 'Date'],
+    rows.map(function (b) {
+      return '<td class="ss-name">' + esc(b.buyerName) + '</td><td>' + esc(b.mobile || '—') + '</td><td>' + esc(b.addressLocation || '—') + '</td>' +
+        '<td><b>' + b.booksTaken + '</b></td><td>' + fmtRs(b.amount) + '</td><td>' + esc(b.devoteeName) + '</td><td>' + esc(String(b.createdAt).slice(0, 10)) + '</td>';
+    }),
+    ['<b>Total</b>', '', '', '<b>' + sumBy(rows, 'booksTaken') + '</b>', fmtRs(sumBy(rows, 'amount')), '', '']);
 }
 
 function renderAdminTable() {
@@ -639,7 +795,7 @@ function renderAdminTable() {
   });
   $('devCount').textContent = allD.length;
   var rows = applyFilters();
-  sumStrip($('devSum'), [['Showing', rows.length], ['Pledge', sumBy(rows, 'pledge')], ['Sold', sumBy(rows, 'sold')], ['Sponsored', sumBy(rows, 'sponsored')],
+  sumStrip($('devSum'), [['Showing', rows.length], ['Pledge', sumBy(rows, 'pledge')], ['Distribution', sumBy(rows, 'sold')], ['Sponsored', sumBy(rows, 'sponsored')],
     ['Total Books', sumBy(rows, 'total')], ['Amount', fmtRs(sumBy(rows, 'amount'))]]);
   if (sortKey) {
     rows = rows.slice().sort(function (a, b) {
@@ -648,11 +804,12 @@ function renderAdminTable() {
       return String(va).localeCompare(String(vb)) * sortDir;
     });
   }
+  state.viewDevotees = rows;
   $('devoteeBody').innerHTML = rows.map(function (d) {
     return '<tr data-user="' + esc(d.userId) + '" class="clickable-row">' +
-      '<td><strong>' + esc(d.name) + '</strong>' + (d.role && d.role !== 'devotee' ? ' <span class="badge status">Admin</span>' : '') + '<br><small class="muted">' + esc(d.mobile) + '</small></td>' +
+      '<td><strong>' + esc(d.name) + '</strong>' + (d.role && d.role !== 'devotee' ? ' <span class="badge status">' + roleLabel(d.role) + '</span>' : '') + '<br><small class="muted">' + esc(d.mobile) + '</small></td>' +
       '<td>' + d.pledge + '</td><td>' + d.sold + '</td><td>' + d.sponsored + '</td>' +
-      '<td><strong>' + d.total + '</strong></td><td>' + fmtRs(d.amount) + '</td>' +
+      '<td><span class="total-pill ' + pledgeClass(d) + '" title="' + (d.pledge ? d.pctComplete + '% of pledge' : 'No pledge set') + '">' + d.total + '</span></td><td>' + fmtRs(d.amount) + '</td>' +
       '<td>' + d.pctComplete + '%</td><td>' + esc(d.lastActive || '—') + '</td><td>' + (d.buyers || 0) + '</td>' +
       '<td><span class="badge ' + (d.status === 'Approved' ? 'yes' : d.status === 'Rejected' ? 'no' : 'pending') + '">' + esc(d.status) + '</span></td></tr>';
   }).join('') || '';
@@ -669,14 +826,21 @@ function renderAllEntries() {
   var users = {};
   state.adminDevotees.forEach(function (d) { users[d.userId] = d.name; });
   if (state.user) users[state.user.userId] = users[state.user.userId] || state.user.name;
-  $('allEntriesBody').innerHTML = state.adminEntries.map(function (e2) {
-    return '<tr>' +
+  // Pending pehle, phir No, phir Yes; har group mein nayi date upar
+  var order = { Pending: 0, No: 1, Yes: 2 };
+  var rank = function (v) { return order[v] == null ? 0 : order[v]; };
+  var sorted = state.adminEntries.slice().sort(function (a, b) {
+    return (rank(a.adminVerified) - rank(b.adminVerified)) || String(b.date).localeCompare(String(a.date));
+  });
+  $('pendingCount').textContent = sorted.filter(function (e2) { return e2.adminVerified === 'Pending'; }).length;
+  $('allEntriesBody').innerHTML = sorted.map(function (e2) {
+    return '<tr class="' + (e2.adminVerified === 'Pending' ? 'row-pending' : '') + '">' +
       '<td>' + esc(e2.date) + '</td>' +
       '<td>' + esc(e2.userName || users[e2.userId] || e2.userId) + '</td>' +
       '<td>' + esc(e2.location) + '</td>' +
       '<td>' + e2.totalBooks + '</td><td>' + fmtRs(e2.amount) + '</td><td>' + esc(e2.paymentMode) + '</td>' +
       '<td>' + (e2.screenshotUrl ? '<img class="entry-shot" src="' + esc(e2.screenshotUrl) + '" data-full="' + esc(e2.screenshotUrl) + '" alt="shot" />' : '—') + '</td>' +
-      '<td><select class="verify-select" data-verify="' + esc(e2.entryId) + '">' +
+      '<td><select class="verify-select v-' + esc(e2.adminVerified) + '" data-verify="' + esc(e2.entryId) + '">' +
         ['Pending', 'Yes', 'No'].map(function (o) {
           return '<option' + (e2.adminVerified === o ? ' selected' : '') + '>' + o + '</option>';
         }).join('') + '</select></td></tr>';
@@ -702,7 +866,14 @@ function openDevoteeDetail(userId) {
     if (!r.ok) return toast(r.error, 'error');
     var d = r.data;
     $('detailTitle').textContent = d.user.name + ' (' + d.user.username + ')';
-    var html = '<p class="muted">Pledge: ' + d.user.pledge + ' | Status: ' + esc(d.user.status) + ' | Mobile: ' + esc(d.user.mobile) + '</p>';
+    var html = '<p class="muted">Role: ' + roleLabel(d.user.role) + ' | Pledge: ' + d.user.pledge + ' | Status: ' + esc(d.user.status) + ' | Mobile: ' + esc(d.user.mobile) + '</p>';
+    html += '<details class="edit-box"><summary>✏️ Edit details</summary><div class="grid-2">' +
+      '<label class="field"><span>Name *</span><input id="edName" maxlength="60" value="' + esc(d.user.name) + '" /></label>' +
+      '<label class="field"><span>Mobile</span><input id="edMobile" type="tel" maxlength="15" value="' + esc(d.user.mobile) + '" /></label>' +
+      '<label class="field"><span>Pledge (books)</span><input id="edPledge" type="number" min="0" value="' + (d.user.pledge || 0) + '" /></label>' +
+      (isSuperAdmin() ? '<label class="field"><span>Role</span><select id="edRole">' + ['devotee', 'admin', 'super_admin'].map(function (r) {
+        return '<option value="' + r + '"' + (d.user.role === r ? ' selected' : '') + '>' + roleLabel(r) + '</option>'; }).join('') + '</select></label>' : '') +
+      '</div><button class="btn btn-primary btn-sm" id="btnSaveUser" type="button">Save details</button></details>';
 
     html += '<h4>Entries (' + d.entries.length + ')</h4><div class="table-wrap"><table class="data-table"><thead><tr><th>Date</th><th>Location</th><th>Total</th><th>₹</th><th>Verified</th><th>Screenshot</th></tr></thead><tbody>' +
       d.entries.map(function (e2) {
@@ -710,7 +881,7 @@ function openDevoteeDetail(userId) {
           (e2.screenshotUrl ? '<img class="entry-shot" src="' + esc(e2.screenshotUrl) + '" data-full="' + esc(e2.screenshotUrl) + '" alt="shot" />' : '—') + '</td></tr>';
       }).join('') + '</tbody></table></div>';
 
-    html += '<h4>Buyers (' + d.buyers.length + ')</h4><div class="photo-grid">' +
+    html += '<h4>New Devotees (' + d.buyers.length + ')</h4><div class="photo-grid">' +
       d.buyers.map(function (b) {
         return '<div class="card" style="padding:10px;min-width:150px">' +
           (b.photoUrl ? '<img src="' + esc(b.photoUrl) + '" data-full="' + esc(b.photoUrl) + '" class="entry-shot" style="width:80px;height:80px" alt="buyer" />' : '') +
@@ -721,7 +892,8 @@ function openDevoteeDetail(userId) {
 
     html += '<h4>Admin Actions</h4><div class="btn-row">' +
       '<button class="btn btn-sm ' + (d.user.status === 'Approved' ? 'btn-ghost' : 'btn-primary') + '" id="btnApprove">' + (d.user.status === 'Approved' ? 'Already approved' : 'Approve') + '</button>' +
-      '<button class="btn btn-sm btn-ghost" id="btnResetPass">Password Reset</button></div>';
+      '<button class="btn btn-sm btn-ghost" id="btnResetPass">Password Reset</button>' +
+      '<button class="btn btn-sm btn-accent" id="btnEntryFor">+ Add Entry</button></div>';
 
     $('detailBody').innerHTML = html;
     show($('detailModal'));
@@ -731,6 +903,27 @@ function openDevoteeDetail(userId) {
         toast(r2.ok ? r2.data.message : r2.error, r2.ok ? 'success' : 'error');
         if (r2.ok) { hide($('detailModal')); loadAdmin(); }
       });
+    };
+    $('btnSaveUser').onclick = function () {
+      authed('adminUpdateUser', {
+        userId: userId, name: $('edName').value.trim(), mobile: $('edMobile').value.trim(),
+        pledge: $('edPledge').value, role: $('edRole') ? $('edRole').value : ''
+      }).then(function (r2) {
+        toast(r2.ok ? r2.data.message : r2.error, r2.ok ? 'success' : 'error');
+        if (!r2.ok) return;
+        if (state.user && userId === state.user.userId) {
+          state.user.name = $('edName').value.trim();
+          saveSession(getToken(), state.user);
+          $('userBadge').textContent = state.user.name + ' · ' + roleLabel(state.user.role);
+          if ($('greet')) $('greet').textContent = 'Hare Krishna, ' + state.user.name + ' 🙏';
+        }
+        hide($('detailModal')); loadAdmin();
+      });
+    };
+    $('btnEntryFor').onclick = function () {
+      hide($('detailModal'));
+      $('entryFor').value = userId;
+      switchView('addEntry');
     };
     $('btnResetPass').onclick = function () {
       var np = prompt('New password (6+ characters):');
@@ -745,24 +938,11 @@ function openDevoteeDetail(userId) {
   }).finally(function () { spinner(false); });
 }
 
-function onExportCSV() {
-  authed('exportCSV').then(function (r) {
-    if (!r.ok) return toast(r.error, 'error');
-    var blob = new Blob([r.data.csv], { type: 'text/csv' });
-    var a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = 'distribution-' + new Date().toISOString().slice(0, 10) + '.csv';
-    a.click();
-    URL.revokeObjectURL(a.href);
-    toast('CSV downloaded successfully.');
-  });
-}
-
 // ---------- WhatsApp screenshot share ----------
 function shareScreenshot(el, title) {
   if (!el || !window.html2canvas) return toast('The screenshot library could not be loaded.', 'error');
   toast('Preparing screenshot...');
-  html2canvas(el, { backgroundColor: '#FDF9F3', scale: 2 }).then(function (canvas) {
+  return html2canvas(el, { backgroundColor: '#FDF9F3', scale: 2 }).then(function (canvas) {
     canvas.toBlob(function (blob) {
       if (!blob) return toast('The screenshot could not be created.', 'error');
       var file = new File([blob], 'iskcon17-distribution.png', { type: 'image/png' });
