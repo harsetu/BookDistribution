@@ -503,3 +503,14 @@ body { background: radial-gradient(circle at 100% 0%, rgba(232,160,75,0.08), tra
 .share-sheet td.pc-mid  { background: #FDEBC8 !important; color: #8A5200; }
 .share-sheet td.pc-low  { background: #FBDDD8 !important; color: #A3271B; }
 .share-sheet td.pc-none { background: #ECEEF2 !important; color: #5B6472; }
+
+/* ===== Book categories ===== */
+.book-wrap { overflow-x: auto; }
+.book-table { width: 100%; border-collapse: collapse; min-width: 420px; }
+.book-table th { background: #1F2A44; color: #fff; font-size: 12px; padding: 8px 6px; text-align: left; }
+.book-table td { padding: 6px; border-bottom: 1px solid #eee; }
+.book-table .bk-name { font-weight: 600; font-size: 13px; white-space: nowrap; }
+.book-table input { width: 100%; min-width: 70px; padding: 8px; box-sizing: border-box; }
+.book-table tfoot td { background: #FFF1DA; font-weight: 700; }
+.book-grand { margin-top: 8px; padding: 10px 12px; background: #FFF1DA; border-radius: 8px; font-size: 14px; }
+.bk-sum { font-size: 11px; margin-top: 2px; }

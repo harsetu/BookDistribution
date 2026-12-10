@@ -201,6 +201,7 @@ document.addEventListener('DOMContentLoaded', function () {
   $('addDevoteeBtn').addEventListener('click', openAddDevotee);
   $('toggleBuyerForm').addEventListener('click', function () { toggleBuyerForm(); });
   $('entryDate').valueAsDate = new Date();
+  renderBookBox($('entryBooks'));
 
   $('detailClose').addEventListener('click', function () { hide($('detailModal')); });
   $('detailModal').addEventListener('click', function (e) { if (e.target === this) hide(this); });
@@ -339,18 +340,84 @@ function renderMyStats(d) {
   });
 }
 
+// ---------- Book categories ----------
+var BOOK_CATS = [
+  { key: 'gitaEn', label: 'English Bhagavad Gita' },
+  { key: 'gitaHi', label: 'Hindi Bhagavad Gita' },
+  { key: 'krishnaEn', label: 'English Krishna Book' },
+  { key: 'krishnaHi', label: 'Hindi Krishna Book' },
+  { key: 'other', label: 'Other language / book' }
+];
+
+function bookTableHtml(vals) {
+  vals = vals || {};
+  var rows = BOOK_CATS.map(function (c) {
+    var v = vals[c.key] || {};
+    return '<tr data-bk="' + c.key + '"><td class="bk-name">' + c.label + '</td>' +
+      '<td><input type="number" min="0" data-f="sold" placeholder="0" value="' + (v.sold || '') + '" /></td>' +
+      '<td><input type="number" min="0" data-f="sponsored" placeholder="0" value="' + (v.sponsored || '') + '" /></td>' +
+      '<td><input type="number" min="0" step="0.01" data-f="amount" placeholder="0" value="' + (v.amount || '') + '" /></td></tr>';
+  }).join('');
+  return '<div class="book-wrap"><table class="book-table"><thead><tr><th>Category</th><th>Distribution (qty)</th><th>Sponsored (qty)</th><th>Amount (₹)</th></tr></thead>' +
+    '<tbody>' + rows + '</tbody>' +
+    '<tfoot><tr><td>Total</td><td class="bk-tsold">0</td><td class="bk-tspon">0</td><td class="bk-tamt">₹0</td></tr></tfoot></table>' +
+    '<div class="book-grand">Total books: <b class="bk-tbooks">0</b> &nbsp;·&nbsp; Total amount: <b class="bk-grand">₹0</b></div></div>';
+}
+
+function readBooks(box) {
+  var out = {}, sold = 0, spon = 0, amt = 0;
+  BOOK_CATS.forEach(function (c) {
+    var tr = box.querySelector('tr[data-bk="' + c.key + '"]');
+    var g = function (f) { return tr.querySelector('[data-f="' + f + '"]').value; };
+    var s = parseInt(g('sold'), 10) || 0, sp = parseInt(g('sponsored'), 10) || 0, a = parseFloat(g('amount')) || 0;
+    out[c.key] = { sold: s, sponsored: sp, amount: a };
+    sold += s; spon += sp; amt += a;
+  });
+  return { books: out, sold: sold, sponsored: spon, amount: amt };
+}
+
+function updateBookTotals(box) {
+  var r = readBooks(box);
+  box.querySelector('.bk-tsold').textContent = r.sold;
+  box.querySelector('.bk-tspon').textContent = r.sponsored;
+  box.querySelector('.bk-tamt').textContent = fmtRs(r.amount);
+  box.querySelector('.bk-tbooks').textContent = r.sold + r.sponsored;
+  box.querySelector('.bk-grand').textContent = fmtRs(r.amount);
+}
+
+function renderBookBox(box, vals) {
+  box.innerHTML = bookTableHtml(vals);
+  box.oninput = function () { updateBookTotals(box); };
+  updateBookTotals(box);
+}
+
+// Entries saved before categories existed show up under "Other"
+function entryBookVals(e2) {
+  if (e2.books) return e2.books;
+  return { other: { sold: e2.booksSold, sponsored: e2.booksSponsored, amount: e2.amount } };
+}
+
+function bookSummary(e2) {
+  if (!e2.books) return '';
+  var parts = [];
+  BOOK_CATS.forEach(function (c) {
+    var v = e2.books[c.key];
+    if (v && (v.sold || v.sponsored)) parts.push(c.label + ': ' + ((v.sold || 0) + (v.sponsored || 0)));
+  });
+  return parts.length ? '<div class="muted bk-sum">' + esc(parts.join(' · ')) + '</div>' : '';
+}
+
 // ---------- Devotee: add entry / buyer ----------
 function onAddEntry(e) {
   e.preventDefault();
-  var sold = parseInt($('entrySold').value, 10) || 0;
-  var sponsored = parseInt($('entrySponsored').value, 10) || 0;
+  var bk = readBooks($('entryBooks'));
+  var sold = bk.sold, sponsored = bk.sponsored;
   if (!$('entryDate').value || !$('entryLocation').value.trim()) return toast('Please enter the date and location.', 'error');
   if (sold + sponsored < 1) return toast('Please enter at least one book.', 'error');
   busyBtn($('entrySubmitBtn'), true, 'Saving...');
   authed('addEntry', {
     date: $('entryDate').value, location: $('entryLocation').value.trim(),
-    booksSold: sold, booksSponsored: sponsored,
-    amount: parseFloat($('entryAmount').value) || 0,
+    books: bk.books,
     paymentMode: $('entryMode').value,
     notes: $('entryNotes').value.trim(),
     screenshotData: $('entryShotPreview').dataset.uri || '',
@@ -360,6 +427,7 @@ function onAddEntry(e) {
       var forOther = !!$('entryFor').value;
       toast(res.data.message);
       $('entryForm').reset();
+      renderBookBox($('entryBooks'));
       $('entryDate').valueAsDate = new Date();
       hide($('entryShotPreview'));
       delete $('entryShotPreview').dataset.uri;
@@ -468,7 +536,7 @@ function renderHistory() {
     var editable = e2.adminVerified !== 'Yes';
     return '<tr>' +
       '<td>' + esc(e2.date) + '</td>' +
-      '<td>' + esc(e2.location) + '</td>' +
+      '<td>' + esc(e2.location) + bookSummary(e2) + '</td>' +
       '<td>' + e2.booksSold + '</td><td>' + e2.booksSponsored + '</td><td><strong>' + e2.totalBooks + '</strong></td>' +
       '<td>' + fmtRs(e2.amount) + '</td>' +
       '<td>' + esc(e2.paymentMode) + '</td>' +
@@ -505,22 +573,20 @@ function openEditModal(entry) {
   var html = '<div class="form">' +
     '<label class="field"><span>Date</span><input id="edDate" type="date" value="' + esc(entry.date) + '" /></label>' +
     '<label class="field"><span>Location</span><input id="edLoc" type="text" value="' + esc(entry.location) + '" /></label>' +
-    '<label class="field"><span>Books Sold</span><input id="edSold" type="number" min="0" value="' + entry.booksSold + '" /></label>' +
-    '<label class="field"><span>Books Sponsored</span><input id="edSpon" type="number" min="0" value="' + entry.booksSponsored + '" /></label>' +
-    '<label class="field"><span>Amount</span><input id="edAmt" type="number" min="0" step="0.01" value="' + entry.amount + '" /></label>' +
+    '<div class="field"><span>Books by category</span><div id="edBooks"></div></div>' +
     '<label class="field"><span>Payment Mode</span><select id="edMode"><option>Cash</option><option>UPI</option><option>Card</option></select></label>' +
     '<label class="field"><span>Notes</span><textarea id="edNotes" rows="2">' + esc(entry.notes) + '</textarea></label>' +
     '<button class="btn btn-primary btn-block" id="edSave">Save Changes</button></div>';
   $('detailBody').innerHTML = html;
   $('detailTitle').textContent = 'Edit Entry ' + entry.entryId;
+  renderBookBox($('edBooks'), entryBookVals(entry));
   $('edMode').value = ['Cash', 'UPI', 'Card'].indexOf(entry.paymentMode) !== -1 ? entry.paymentMode : 'Cash';
   show($('detailModal'));
   $('edSave').onclick = function () {
     busyBtn($('edSave'), true, 'Saving...');
     authed('updateEntry', {
       entryId: entry.entryId, date: $('edDate').value, location: $('edLoc').value.trim(),
-      booksSold: parseInt($('edSold').value, 10) || 0, booksSponsored: parseInt($('edSpon').value, 10) || 0,
-      amount: parseFloat($('edAmt').value) || 0, paymentMode: $('edMode').value, notes: $('edNotes').value.trim()
+      books: readBooks($('edBooks')).books, paymentMode: $('edMode').value, notes: $('edNotes').value.trim()
     }).then(function (r) {
       if (r.ok) { hide($('detailModal')); toast('Entry updated successfully.'); refreshDevotee(); }
       else toast(r.error, 'error');
@@ -837,7 +903,7 @@ function renderAllEntries() {
     return '<tr class="' + (e2.adminVerified === 'Pending' ? 'row-pending' : '') + '">' +
       '<td>' + esc(e2.date) + '</td>' +
       '<td>' + esc(e2.userName || users[e2.userId] || e2.userId) + '</td>' +
-      '<td>' + esc(e2.location) + '</td>' +
+      '<td>' + esc(e2.location) + bookSummary(e2) + '</td>' +
       '<td>' + e2.totalBooks + '</td><td>' + fmtRs(e2.amount) + '</td><td>' + esc(e2.paymentMode) + '</td>' +
       '<td>' + (e2.screenshotUrl ? '<img class="entry-shot" src="' + esc(e2.screenshotUrl) + '" data-full="' + esc(e2.screenshotUrl) + '" alt="shot" />' : '—') + '</td>' +
       '<td><select class="verify-select v-' + esc(e2.adminVerified) + '" data-verify="' + esc(e2.entryId) + '">' +
@@ -877,7 +943,7 @@ function openDevoteeDetail(userId) {
 
     html += '<h4>Entries (' + d.entries.length + ')</h4><div class="table-wrap"><table class="data-table"><thead><tr><th>Date</th><th>Location</th><th>Total</th><th>₹</th><th>Verified</th><th>Screenshot</th></tr></thead><tbody>' +
       d.entries.map(function (e2) {
-        return '<tr><td>' + esc(e2.date) + '</td><td>' + esc(e2.location) + '</td><td>' + e2.totalBooks + '</td><td>' + fmtRs(e2.amount) + '</td><td>' + esc(e2.adminVerified) + '</td><td>' +
+        return '<tr><td>' + esc(e2.date) + '</td><td>' + esc(e2.location) + bookSummary(e2) + '</td><td>' + e2.totalBooks + '</td><td>' + fmtRs(e2.amount) + '</td><td>' + esc(e2.adminVerified) + '</td><td>' +
           (e2.screenshotUrl ? '<img class="entry-shot" src="' + esc(e2.screenshotUrl) + '" data-full="' + esc(e2.screenshotUrl) + '" alt="shot" />' : '—') + '</td></tr>';
       }).join('') + '</tbody></table></div>';
 

@@ -168,14 +168,14 @@
           <div class="grid-2">
             <label class="field"><span>Date *</span><input id="entryDate" type="date" required /></label>
             <label class="field"><span>Location *</span><input id="entryLocation" type="text" maxlength="80" required /></label>
-            <label class="field"><span>Distribution (books) *</span><input id="entrySold" type="number" min="0" required /></label>
-            <label class="field"><span>Books Sponsored</span><input id="entrySponsored" type="number" min="0" /></label>
-            <label class="field"><span>Amount Collected (₹)</span><input id="entryAmount" type="number" min="0" step="0.01" /></label>
             <label class="field"><span>Payment Mode</span>
               <select id="entryMode">
                 <option>Cash</option><option>UPI</option><option>Card</option>
               </select>
             </label>
+          </div>
+          <div class="field"><span>Books by category *</span>
+            <div id="entryBooks"></div>
           </div>
           <label class="field">
             <span>Payment Screenshot (max 3MB)</span>

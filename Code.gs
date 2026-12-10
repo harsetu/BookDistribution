@@ -19,7 +19,7 @@ var DEFAULT_SUPER_ADMIN = {
 
 var SHEETS = {
   Users: ['UserID', 'Name', 'Mobile', 'Username', 'PasswordHash', 'Salt', 'Role', 'Pledge', 'Status', 'CreatedAt'],
-  Distribution: ['EntryID', 'UserID', 'Date', 'Location', 'BooksSold', 'BooksSponsored', 'TotalBooks', 'AmountCollected', 'PaymentMode', 'PaymentScreenshotURL', 'Notes', 'AdminVerified', 'VerifiedBy', 'CreatedAt'],
+  Distribution: ['EntryID', 'UserID', 'Date', 'Location', 'BooksSold', 'BooksSponsored', 'TotalBooks', 'AmountCollected', 'PaymentMode', 'PaymentScreenshotURL', 'Notes', 'AdminVerified', 'VerifiedBy', 'CreatedAt', 'BookDetails'],
   Buyers: ['BuyerID', 'UserID', 'DistributionEntryID', 'BuyerName', 'Mobile', 'AddressLocation', 'BooksTaken', 'Amount', 'PhotoURL', 'CreatedAt'],
   Sessions: ['Token', 'UserID', 'Expiry']
 };
@@ -213,7 +213,11 @@ function createTab(book, name, headers) {
 function ensureHeaders(sheet, headers) {
   var row = sheet.getRange(1, 1, 1, headers.length).getValues()[0];
   for (var i = 0; i < headers.length; i++) {
-    if (row[i] !== headers[i]) throw new Error('Header mismatch in sheet "' + sheet.getName() + '" column ' + (i + 1));
+    if (row[i] !== headers[i]) {
+      // New trailing column added later (e.g. BookDetails): add the header automatically
+      if (i === headers.length - 1 && (row[i] === '' || row[i] == null)) { sheet.getRange(1, i + 1).setValue(headers[i]); continue; }
+      throw new Error('Header mismatch in sheet "' + sheet.getName() + '" column ' + (i + 1));
+    }
   }
 }
 
@@ -329,14 +333,38 @@ function resolveTarget(u, body) {
   return users.getRange(row, 1, 1, SHEETS.Users.length).getValues()[0];
 }
 
+// ---------- Book categories ----------
+var BOOK_CATEGORIES = ['gitaEn', 'gitaHi', 'krishnaEn', 'krishnaHi', 'other'];
+
+// body.books = { gitaEn: {sold, sponsored, amount}, ... } -> totals + JSON string
+function parseBooks(body) {
+  var src = body.books;
+  if (!src || typeof src !== 'object') return null;
+  var out = {}, sold = 0, sponsored = 0, amount = 0;
+  for (var i = 0; i < BOOK_CATEGORIES.length; i++) {
+    var k = BOOK_CATEGORIES[i], c = src[k] || {};
+    var s = parseInt(c.sold, 10) || 0, sp = parseInt(c.sponsored, 10) || 0, a = parseFloat(c.amount) || 0;
+    if (s < 0 || sp < 0 || a < 0) return { error: 'Negative values are not allowed.' };
+    out[k] = { sold: s, sponsored: sp, amount: a };
+    sold += s; sponsored += sp; amount += a;
+  }
+  return { sold: sold, sponsored: sponsored, amount: amount, json: JSON.stringify(out) };
+}
+
+function parseBookJson(v) {
+  try { return v ? JSON.parse(v) : null; } catch (e) { return null; }
+}
+
 function addEntry(u, body) {
   var admin = isAdminRole(u);
   var t = resolveTarget(u, body);
   if (!t) return { ok: false, error: 'Devotee not found.' };
   if (!admin && u[8] !== 'Approved') return { ok: false, error: 'Your account has not been approved yet.' };
-  var sold = parseInt(body.booksSold, 10) || 0;
-  var sponsored = parseInt(body.booksSponsored, 10) || 0;
-  var amount = parseFloat(body.amount) || 0;
+  var pb = parseBooks(body);
+  if (pb && pb.error) return { ok: false, error: pb.error };
+  var sold = pb ? pb.sold : (parseInt(body.booksSold, 10) || 0);
+  var sponsored = pb ? pb.sponsored : (parseInt(body.booksSponsored, 10) || 0);
+  var amount = pb ? pb.amount : (parseFloat(body.amount) || 0);
   if (sold < 0 || sponsored < 0 || amount < 0) return { ok: false, error: 'Negative values are not allowed.' };
   if (sold + sponsored === 0) return { ok: false, error: 'Please count at least one book.' };
   var dist = getSheet('Distribution');
@@ -345,7 +373,7 @@ function addEntry(u, body) {
   dist.appendRow([
     nextId('D', dist, 1), t[0], date, sanitizeHtml(body.location || ''), sold, sponsored, sold + sponsored,
     amount, sanitize(body.paymentMode || 'Cash'), saveBase64Image(body.screenshotData, 'payment_' + t[0] + '_' + Date.now()),
-    sanitizeHtml(body.notes || ''), admin ? 'Yes' : 'Pending', admin ? u[1] : '', nowStr()
+    sanitizeHtml(body.notes || ''), admin ? 'Yes' : 'Pending', admin ? u[1] : '', nowStr(), pb ? pb.json : ''
   ]);
   return { ok: true, data: { message: admin && t[0] !== u[0] ? 'Entry added for ' + t[1] + ' (verified).' : 'Entry added successfully.' } };
 }
@@ -381,7 +409,7 @@ function entriesAsObjects(sheet, filterUserId) {
       location: vals[i][3], booksSold: Number(vals[i][4]) || 0, booksSponsored: Number(vals[i][5]) || 0,
       totalBooks: Number(vals[i][6]) || 0, amount: Number(vals[i][7]) || 0, paymentMode: vals[i][8],
       screenshotUrl: vals[i][9], notes: vals[i][10], adminVerified: vals[i][11] || 'Pending', verifiedBy: vals[i][12],
-      createdAt: vals[i][13]
+      createdAt: vals[i][13], books: parseBookJson(vals[i][14])
     });
   }
   return out;
@@ -435,11 +463,15 @@ function updateEntry(u, body) {
   var vals = dist.getRange(row, 1, 1, SHEETS.Distribution.length).getValues()[0];
   if (String(vals[1]) !== String(u[0])) return { ok: false, error: 'This entry does not belong to you.' };
   if (vals[11] === 'Yes') return { ok: false, error: 'A verified entry cannot be edited.' };
-  var sold = parseInt(body.booksSold, 10) || 0;
-  var sponsored = parseInt(body.booksSponsored, 10) || 0;
+  var pb = parseBooks(body);
+  if (pb && pb.error) return { ok: false, error: pb.error };
+  var sold = pb ? pb.sold : (parseInt(body.booksSold, 10) || 0);
+  var sponsored = pb ? pb.sponsored : (parseInt(body.booksSponsored, 10) || 0);
+  var amount = pb ? pb.amount : (parseFloat(body.amount) || 0);
+  if (pb) dist.getRange(row, 15).setValue(pb.json);
   dist.getRange(row, 3, 1, 8).setValues([[
     sanitize(body.date) || vals[2], sanitizeHtml(body.location !== undefined ? body.location : vals[3]),
-    sold, sponsored, sold + sponsored, parseFloat(body.amount) || 0,
+    sold, sponsored, sold + sponsored, amount,
     sanitize(body.paymentMode || vals[8]), body.screenshotData ? saveBase64Image(body.screenshotData, 'payment_' + u[0] + '_' + Date.now()) : vals[9]
   ]]);
   if (body.notes !== undefined) dist.getRange(row, 11).setValue(sanitizeHtml(body.notes));
